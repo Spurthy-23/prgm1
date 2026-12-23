@@ -1,0 +1,89 @@
+
+mkdir -p ~/Program-2
+cd ~/Program-2
+
+mkdir -p src
+
+cat > package.json <<'EOF'
+{
+  "name": "program-2",
+  "version": "1.0.0",
+  "description": "A Node.js app with multi-stage Dockerfile",
+  "main": "dist/index.js",
+  "scripts": {
+    "start": "node dist/index.js",
+    "build": "mkdir -p dist && cp -r src/* dist/"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}
+EOF
+
+cat > src/index.js <<'EOF'
+const express = require('express');
+
+const app = express();
+const PORT = 3000;
+
+app.get('/', (req, res) => {
+    res.send('Hello from multi-stage Docker!');
+});
+
+app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+});
+EOF
+
+cat > Dockerfile <<'EOF'
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+
+RUN npm install
+
+COPY . .
+
+RUN npm run build
+
+FROM node:20-alpine
+
+WORKDIR /app
+
+COPY --from=builder /app/package.json ./
+COPY --from=builder /app/package-lock.json ./
+COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/node_modules ./node_modules
+
+EXPOSE 3000
+
+CMD ["node", "dist/index.js"]
+EOF
+
+npm install
+
+docker build --target builder -t builder-image .
+
+docker images
+
+docker build --target production -t production-image .
+
+docker images
+
+docker run -d --name production-container -p 3000:3000 production-image
+
+docker ps
+
+docker logs production-container
+
+curl http://localhost:3000
+
+# Open http://localhost:3000 in browser
+
+docker stop production-container
+
+docker rm production-container
+  
